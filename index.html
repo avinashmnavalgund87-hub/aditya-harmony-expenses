@@ -106,6 +106,11 @@ th:last-child { border-top-right-radius: 8px; }
 td { padding: 11px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 tbody tr:hover td { background: rgba(46,139,110,.05); }
 td .note { color: var(--muted); font-size: 13px; }
+.holder-pick { position: relative; }
+.holder-pick summary { cursor: pointer; padding: 9px 12px; border: 1px solid var(--line, #d6dcd9); border-radius: 10px; background: #ffffff; list-style: none; }
+.holder-list { position: absolute; z-index: 5; left: 0; right: 0; max-height: 260px; overflow: auto; margin-top: 4px; padding: 6px; background: #ffffff; border: 1px solid var(--line, #d6dcd9); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.holder-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.holder-opt:hover { background: rgba(46,139,110,.08); }
 .pending { font-size: 11.5px; color: var(--warn); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(183,121,31,.12); padding: 2px 8px; border-radius: 999px; }
 .paidtag { font-size: 11.5px; color: #1f7a4d; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(43,163,122,.14); padding: 2px 8px; border-radius: 999px; margin-left: 4px; }
 .actions-cell { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
@@ -489,8 +494,8 @@ function bankCard(p) {
         <label class="field">Cash in hand, month end (₹)<input type="number" name="cashHand" min="0" step="1" value="${esc(num(b.cashHand))}"></label>
         <label class="field">Closing bank balance (₹)<input type="text" id="closingBank" readonly value="${inr(closing)}" style="opacity:0.85"></label>
         <label class="field">Corpus Fund credit (₹)<input type="number" name="corpus" min="0" step="1" value="${esc(num(b.corpus))}"></label>
-        <label class="field" style="align-self:start">Fixed deposits (one per line: name, amount)<textarea name="fds" rows="3" style="resize:vertical;height:auto;min-height:84px;width:100%">${esc((b.fds || []).map(f => `${f.name}, ${f.amount}`).join("\n"))}</textarea></label>
-        <label class="field">Imprest holder<input type="text" name="impHolder" maxlength="60" value="${esc(b.impHolder || "")}"></label>
+        <label class="field" style="align-self:start">Fixed Deposit<textarea name="fds" rows="3" style="resize:none;height:84px;width:100%;box-sizing:border-box">${esc((b.fds || []).map(f => `${f.name}, ${f.amount}`).join("\n"))}</textarea></label>
+        ${holderPicker(b.impHolder)}
         <label class="field">Imprest opening cash (₹)<input type="number" name="impOpen" min="0" step="1" value="${esc(num(b.impOpen))}"></label>
         <label class="field" style="grid-column:1/-1">Imprest received (one per line: date, particulars, amount)<textarea name="impRec" rows="3">${esc((b.impRec || []).map(x => `${x.date}, ${x.particulars}, ${x.amount}`).join("\n"))}</textarea></label>
         <label class="field" style="grid-column:1/-1">Imprest paid (one per line: date, particulars, amount)<textarea name="impPay" rows="6">${esc((b.impPay || []).map(x => `${x.date}, ${x.particulars}, ${x.amount}`).join("\n"))}</textarea></label>
@@ -889,6 +894,15 @@ function parseImp(text) {
     if (p.length < 3) return { date: "", particulars: p.slice(0, -1).join(", "), amount };
     return { date: p[0], particulars: p.slice(1, -1).join(", "), amount };
   });
+}
+
+// Imprest holder: a dropdown with tick-boxes so several names can be selected.
+// The chosen names are stored as one comma-separated string in the same impHolder field.
+function holderPicker(current) {
+  const chosen = String(current || "").split(",").map(s => s.trim()).filter(Boolean);
+  const names = [...new Set([...PAYEES, ...chosen])].sort((a, b) => a.localeCompare(b));
+  const boxes = names.map(n => `<label class="holder-opt"><input type="checkbox" value="${esc(n)}"${chosen.includes(n) ? " checked" : ""} onchange="const d=this.closest('details');const c=[...d.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);d.parentNode.querySelector('input[name=impHolder]').value=c.join(', ');d.querySelector('summary').textContent=c.join(', ')||'Select names'"> ${esc(n)}</label>`).join("");
+  return `<div class="field">Imprest holder(s)<details class="holder-pick"><summary>${esc(chosen.join(", ") || "Select names")}</summary><div class="holder-list">${boxes}</div></details><input type="hidden" name="impHolder" value="${esc(chosen.join(", "))}"></div>`;
 }
 
 function parseFds(text) {
