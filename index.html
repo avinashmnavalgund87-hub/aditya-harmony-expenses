@@ -489,7 +489,7 @@ function bankCard(p) {
         <label class="field">Cash in hand, month end (₹)<input type="number" name="cashHand" min="0" step="1" value="${esc(num(b.cashHand))}"></label>
         <label class="field">Closing bank balance (₹)<input type="text" id="closingBank" readonly value="${inr(closing)}" style="opacity:0.85"></label>
         <label class="field">Corpus Fund credit (₹)<input type="number" name="corpus" min="0" step="1" value="${esc(num(b.corpus))}"></label>
-        <label class="field">Fixed deposits (one per line: name, amount)<textarea name="fds" rows="3">${esc((b.fds || []).map(f => `${f.name}, ${f.amount}`).join("\n"))}</textarea></label>
+        <label class="field" style="align-self:start">Fixed deposits (one per line: name, amount)<textarea name="fds" rows="3" style="resize:vertical;height:auto;min-height:84px;width:100%">${esc((b.fds || []).map(f => `${f.name}, ${f.amount}`).join("\n"))}</textarea></label>
         <label class="field">Imprest holder<input type="text" name="impHolder" maxlength="60" value="${esc(b.impHolder || "")}"></label>
         <label class="field">Imprest opening cash (₹)<input type="number" name="impOpen" min="0" step="1" value="${esc(num(b.impOpen))}"></label>
         <label class="field" style="grid-column:1/-1">Imprest received (one per line: date, particulars, amount)<textarea name="impRec" rows="3">${esc((b.impRec || []).map(x => `${x.date}, ${x.particulars}, ${x.amount}`).join("\n"))}</textarea></label>
