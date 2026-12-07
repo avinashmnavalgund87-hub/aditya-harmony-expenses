@@ -111,8 +111,12 @@ td .note { color: var(--muted); font-size: 13px; }
 .holder-list { position: absolute; z-index: 5; left: 0; right: 0; max-height: 260px; overflow: auto; margin-top: 4px; padding: 6px; background: #ffffff; border: 1px solid var(--line, #d6dcd9); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
 .holder-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .holder-opt:hover { background: rgba(46,139,110,.08); }
-/* Bank summary inputs are transparent so the card and photo show through. */
-#bankForm input, #bankForm select, #bankForm textarea, #bankForm input:focus, #bankForm select:focus, #bankForm textarea:focus, #bankForm .holder-pick summary { background: transparent; }
+/* Home page: transparent cards, white text with a dark edge so it reads over the photo. */
+main.home-clear .card, main.home-clear .kpi { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(255,255,255,.5); }
+main.home-clear, main.home-clear h1, main.home-clear h2, main.home-clear label, main.home-clear p, main.home-clear .kpi .label, main.home-clear .kpi .value, main.home-clear .kpi .sub, main.home-clear .kv, main.home-clear .kv span, main.home-clear .hint { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.35); }
+main.home-clear input, main.home-clear select, main.home-clear textarea, main.home-clear .holder-pick summary { background: rgba(255,255,255,.92) !important; color: #0c2a26 !important; text-shadow: none; }
+/* Bank summary inputs: light boxes so typed values stay readable over the photo. */
+#bankForm input, #bankForm select, #bankForm textarea, #bankForm input:focus, #bankForm select:focus, #bankForm textarea:focus, #bankForm .holder-pick summary { background: rgba(255,255,255,.92); }
 .pending { font-size: 11.5px; color: var(--warn); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(183,121,31,.12); padding: 2px 8px; border-radius: 999px; }
 .paidtag { font-size: 11.5px; color: #1f7a4d; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(43,163,122,.14); padding: 2px 8px; border-radius: 999px; margin-left: 4px; }
 .actions-cell { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
@@ -1354,6 +1358,7 @@ function render() {
   if (!user) { appEl.innerHTML = loginView(); bindLogin(); return; }
   if (!loaded) { appEl.innerHTML = '<p class="empty">Loading entries…</p>'; return; }
   appEl.innerHTML = view === "home" ? homeView() : view === "statement" ? statementView() : view === "tds" ? tdsView() : entriesView();
+  appEl.classList.toggle("home-clear", view === "home");
   bind();
 }
 
