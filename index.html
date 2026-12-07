@@ -107,6 +107,7 @@ td { padding: 11px 8px; border-bottom: 1px solid var(--line); vertical-align: to
 tbody tr:hover td { background: rgba(46,139,110,.05); }
 td .note { color: var(--muted); font-size: 13px; }
 .pending { font-size: 11.5px; color: var(--warn); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(183,121,31,.12); padding: 2px 8px; border-radius: 999px; }
+.paidtag { font-size: 11.5px; color: #1f7a4d; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; background: rgba(43,163,122,.14); padding: 2px 8px; border-radius: 999px; margin-left: 4px; }
 .actions-cell { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .status { font-size: 13px; color: var(--accent); margin: 12px 0 0; min-height: 1em; font-weight: 550; }
 .status.err { color: var(--danger); }
@@ -905,8 +906,15 @@ function tdsView() {
   const months = [...new Set([...span, ...tds.map(r => r.month), ...Object.keys(tdsPay), nowKey])].filter(Boolean).sort();
   const sel = tdsMonthSel && months.includes(tdsMonthSel) ? tdsMonthSel : (months.includes(monthKey(today())) ? monthKey(today()) : months[months.length - 1]);
   tdsMonthSel = sel;
-  const payRec = tdsPay[sel];
-  const paidOf = m => tdsPay[m] ? Number(tdsPay[m].paid || 0) : 0;
+  // Paid to Sandesh for a month: the "Record TDS paid" form, or else Daily entries in that month with category TDS and a Sandesh payee (e.g. cash paid to Sandesh & Co).
+  const paidInfo = m => {
+    if (tdsPay[m]) return { amount: Number(tdsPay[m].paid || 0), date: tdsPay[m].date || "" };
+    const es = entries.filter(e => mkey(e) === m && e.category === "TDS" && /sandesh/i.test(e.payee || ""));
+    if (!es.length) return null;
+    return { amount: es.reduce((x, e) => x + Number(e.amount || 0), 0), date: es.map(e => e.date || "").sort().pop() || "" };
+  };
+  const payRec = paidInfo(sel);
+  const paidOf = m => paidInfo(m)?.amount || 0;
   const lines = tds.slice().sort((a, b) => (a.month || "").localeCompare(b.month || "") || (a.vendor || "").localeCompare(b.vendor || ""));
   const catOfTds = t => { const e = entries.find(x => x.id === t.entryId); return (e && e.category) || t.section || "Other"; };
   const tdsCats = [...new Set(tds.map(catOfTds))].sort();
@@ -933,7 +941,7 @@ function tdsView() {
         <select id="tdsMonth">${months.map(m => `<option value="${m}" ${m === sel ? "selected" : ""}>${monthLabel(m)}</option>`).join("")}</select>
       </label></div>
       <div class="kv"><span>TDS deducted</span><span class="num">${inr(dedOf(sel))}</span></div>
-      <div class="kv"><span>Paid to Sandesh</span><span class="num">${payRec ? inr(Number(payRec.paid || 0)) : '<span class="pending">Not paid</span>'}</span></div>
+      <div class="kv"><span>Paid to Sandesh</span><span class="num">${payRec ? `${inr(payRec.amount)} <span class="paidtag">Paid</span>` : '<span class="pending">Not paid</span>'}</span></div>
       <div class="kv"><span>Difference</span><span class="num">${inr(dedOf(sel) - paidOf(sel))}</span></div>
       <div class="kv"><span>Date paid</span><span>${esc(payRec?.date || "—")}</span></div>
     </div>
