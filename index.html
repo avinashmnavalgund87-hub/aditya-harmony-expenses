@@ -279,7 +279,6 @@ const sum = list => list.reduce((s, e) => s + Number(e.amount || 0), 0);
 const isCredit = e => !!(e.payer && String(e.payer).trim());
 const debitsOf = list => list.filter(e => !isCredit(e));
 const creditsOf = list => list.filter(isCredit);
-const creditsForMonth = m => sum(creditsOf(entries.filter(e => mkey(e) === m)));
 const amountCell = e => e.amount == null ? '<span class="pending">Pending</span>' : inr(e.amount);
 const colorOf = i => `var(${COLORS[i % COLORS.length]})`;
 const who = e => [e.payee, e.note].filter(Boolean).join(" · ");
@@ -460,7 +459,6 @@ function bankCard(p) {
   const b = bank[p] || {};
   const num = v => (v == null || v === "" ? "" : v);
   const opening = Number(b.opening || 0), nobroker = Number(b.nobroker || 0), other = Number(b.other || 0), interest = Number(b.interest || 0);
-  const entryCr = creditsForMonth(p);
   const corpus = Number(b.corpus || 0);
   const credits = nobroker + other + interest + corpus;
   const spent = sum(debitsOf(entries.filter(e => mkey(e) === p)));
@@ -670,13 +668,13 @@ function statementView() {
     const nb = b ? Number(b.nobroker || 0) : null;
     const other = b ? Number(b.other || 0) : null;
     const interest = b ? Number(b.interest || 0) : null;
-    const entryCr = creditsForMonth(m);
     const corpus = b ? Number(b.corpus || 0) : null;
-    const credits = b ? nb + other + interest + corpus + entryCr : (entryCr || null);
+    // Paid-by (credit) entries are not added: bank credits come only from the bank figures.
+    const credits = b ? nb + other + interest + corpus : null;
     const debits = sum(debitsOf(entries.filter(e => mkey(e) === m)));
     const closing = b && opening != null ? opening + credits - debits : null;
     prev = closing;
-    return { m, b, opening, nb, other, interest, entryCr, credits, debits, closing };
+    return { m, b, opening, nb, other, interest, credits, debits, closing };
   });
   lastRows = rows;
   const imported = ["2026-07", "2026-08", "2026-09"].some(m => bank[m]);
@@ -789,7 +787,7 @@ function statementView() {
           <td class="num">${fmtOr(r.closing)}</td>
         </tr>`).join("")}</tbody>
       </table></div>
-      <p class="hint">Opening balance carries forward from the previous month's closing. Expenditure is the total of that month's entries. Months marked TBC need their bank figures entered on the Home tab.</p>
+      <p class="hint">Opening balance carries forward from the previous month's closing. Expenditure is the total of that month's Debit entries. Total credits come from the bank figures only; Credit (paid by) entries are not added. Months marked TBC need their bank figures entered on the Home tab.</p>
       ${!imported && canWrite ? '<button class="btn primary" id="importHist" type="button" style="margin-top:12px">Load July–September from spreadsheet</button>' : ""}
     </div>
 
@@ -852,7 +850,6 @@ function monthCsv(m) {
     row(["NoBroker collections", num(r?.nb)]),
     row(["Other bank credits", num(r?.other)]),
     row(["Bank interest", num(r?.interest)]),
-    row(["Credits from Daily entries (Paid by)", num(r?.entryCr)]),
     row(["Total credits", num(r?.credits)]),
     row(["Expenditure (debits)", r ? r.debits : 0]),
     row(["Closing balance", num(r?.closing)]),
@@ -908,6 +905,14 @@ function parseFds(text) {
   });
 }
 
+// Paid to Sandesh for a month: the "Record TDS paid" form, or else Daily entries in that month with category TDS and a Sandesh payee (e.g. cash paid to Sandesh & Co).
+function tdsPaidInfo(m) {
+  if (tdsPay[m]) return { amount: Number(tdsPay[m].paid || 0), date: tdsPay[m].date || "" };
+  const es = entries.filter(e => mkey(e) === m && e.category === "TDS" && /sandesh/i.test(e.payee || ""));
+  if (!es.length) return null;
+  return { amount: es.reduce((x, e) => x + Number(e.amount || 0), 0), date: es.map(e => e.date || "").sort().pop() || "" };
+}
+
 function tdsView() {
   const dedOf = m => tds.filter(r => r.month === m).reduce((s, r) => s + Number(r.tds || 0), 0);
   const nowKey = monthKey(today());
@@ -919,13 +924,7 @@ function tdsView() {
   const months = [...new Set([...span, ...tds.map(r => r.month), ...Object.keys(tdsPay), nowKey])].filter(Boolean).sort();
   const sel = tdsMonthSel && months.includes(tdsMonthSel) ? tdsMonthSel : (months.includes(monthKey(today())) ? monthKey(today()) : months[months.length - 1]);
   tdsMonthSel = sel;
-  // Paid to Sandesh for a month: the "Record TDS paid" form, or else Daily entries in that month with category TDS and a Sandesh payee (e.g. cash paid to Sandesh & Co).
-  const paidInfo = m => {
-    if (tdsPay[m]) return { amount: Number(tdsPay[m].paid || 0), date: tdsPay[m].date || "" };
-    const es = entries.filter(e => mkey(e) === m && e.category === "TDS" && /sandesh/i.test(e.payee || ""));
-    if (!es.length) return null;
-    return { amount: es.reduce((x, e) => x + Number(e.amount || 0), 0), date: es.map(e => e.date || "").sort().pop() || "" };
-  };
+  const paidInfo = tdsPaidInfo;
   const payRec = paidInfo(sel);
   const paidOf = m => paidInfo(m)?.amount || 0;
   const lines = tds.slice().sort((a, b) => (a.month || "").localeCompare(b.month || "") || (a.vendor || "").localeCompare(b.vendor || ""));
@@ -987,6 +986,7 @@ function tdsView() {
 
     <div class="card">
       <h2>TDS by vendor</h2>
+      <div class="toolbar" style="margin-bottom:12px"><button class="btn primary" id="tdsXlsx" type="button">Download TDS statement (Excel, all months)</button></div>
       <div class="tablewrap"><table>
         <thead><tr><th>Month</th><th>Vendor</th><th>PAN</th><th>Section</th><th style="text-align:right">Gross</th><th style="text-align:right">TDS %</th><th style="text-align:right">TDS</th><th style="text-align:right">Net payment</th><th></th></tr></thead>
         <tbody>${lines.map(r => `<tr>
@@ -1318,6 +1318,79 @@ function saveBytes(bytes, name, type) {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
 }
 
+// Overall TDS statement: one workbook with every month.
+// d = { title, generated, lines:[{month,vendor,pan,section,category,gross,tdsPct,tds}], months:[{month,gross,tds,paid,date}] }
+function buildTdsXlsx(d) {
+  const TITLE = 1, HDR = 3, TXT = 4, NUM = 5, TOTL = 6, TOTN = 7, NOTE = 9;
+  const n = v => ({ v: Number(v) || 0, s: NUM });
+  const t = v => ({ v: v ?? "", s: TXT });
+  const head = (title, cols) => [[{ v: title, s: TITLE }], [{ v: `${d.title} | Generated ${d.generated}`, s: NOTE }], [], cols.map(c => ({ v: c, s: HDR }))];
+  const total = (label, span, nums) => [{ v: label, s: TOTL }, ...Array(span - 1).fill({ v: "", s: TOTL }), ...nums.map(v => v === "" ? { v: "", s: TOTL } : { v: v, s: TOTN })];
+  const sumOf = (a, k) => a.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+
+  // Sheet 1: month by month
+  const s1 = head("TDS statement: monthly summary", ["Month", "Gross paid (INR)", "TDS deducted (INR)", "Paid to Sandesh (INR)", "Date paid", "Balance to pay (INR)"]);
+  d.months.forEach(m => s1.push([t(m.label), n(m.gross), n(m.tds), n(m.paid), t(m.date), n(m.tds - m.paid)]));
+  const gT = sumOf(d.months, "gross"), tT = sumOf(d.months, "tds"), pT = sumOf(d.months, "paid");
+  s1.push(total("Total", 1, [gT, tT, pT, "", tT - pT]));
+
+  // Sheet 2: every deduction
+  const s2 = head("TDS statement: all deductions", ["Month", "Vendor", "PAN", "Section", "Category", "Gross (INR)", "TDS %", "TDS deducted (INR)", "Net payment (INR)"]);
+  d.lines.forEach(l => s2.push([t(l.label), t(l.vendor), t(l.pan || "N/A"), t(l.section), t(l.category), n(l.gross), t(l.tdsPct != null ? l.tdsPct + "%" : ""), n(l.tds), n(l.gross - l.tds)]));
+  const lg = sumOf(d.lines, "gross"), lt = sumOf(d.lines, "tds");
+  s2.push(total("Total", 5, [lg, "", lt, lg - lt]));
+
+  // Sheet 3: totals per vendor
+  const byV = {};
+  d.lines.forEach(l => {
+    const k = (l.vendor || "").trim().toLowerCase() || "(no name)";
+    const v = byV[k] || (byV[k] = { vendor: l.vendor || "(no name)", pan: "", count: 0, gross: 0, tds: 0 });
+    if (l.pan && l.pan !== "N/A") v.pan = l.pan;
+    v.count++; v.gross += Number(l.gross) || 0; v.tds += Number(l.tds) || 0;
+  });
+  const vs = Object.values(byV).sort((a, b) => b.tds - a.tds);
+  const s3 = head("TDS statement: by vendor", ["Vendor", "PAN", "Deductions", "Gross (INR)", "TDS deducted (INR)", "Net payment (INR)"]);
+  vs.forEach(v => s3.push([t(v.vendor), t(v.pan || "N/A"), n(v.count), n(v.gross), n(v.tds), n(v.gross - v.tds)]));
+  s3.push(total("Total", 2, [d.lines.length, lg, lt, lg - lt]));
+
+  const sheets = [
+    ["Monthly summary", XLW.sheetXml(s1, { cols: [18, 16, 18, 20, 14, 20], merges: ["A1:F1", "A2:F2"] })],
+    ["All deductions", XLW.sheetXml(s2, { cols: [16, 28, 14, 10, 22, 14, 8, 18, 18], merges: ["A1:I1", "A2:I2"] })],
+    ["By vendor", XLW.sheetXml(s3, { cols: [28, 14, 12, 14, 18, 18], merges: ["A1:F1", "A2:F2"] })]
+  ];
+  const CT = "application/vnd.openxmlformats-officedocument";
+  const enc = s => new TextEncoder().encode(s);
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${CT}.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="${CT}.spreadsheetml.styles+xml"/></Types>`;
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map(([name], i) => `<sheet name="${XLW.esc(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`;
+  return XLW.zip([
+    { name: "[Content_Types].xml", data: enc(contentTypes) },
+    { name: "_rels/.rels", data: enc(XLW.rels([["rId1", "officeDocument", "xl/workbook.xml"]])) },
+    { name: "xl/workbook.xml", data: enc(workbook) },
+    { name: "xl/_rels/workbook.xml.rels", data: enc(XLW.rels([...sheets.map((_, i) => [`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`]), [`rId${sheets.length + 1}`, "styles", "styles.xml"]])) },
+    { name: "xl/styles.xml", data: enc(XLW.STYLES) },
+    ...sheets.map(([, xml], i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc(xml) }))
+  ]);
+}
+
+function tdsStatementData() {
+  const catOf = l => { const e = entries.find(x => x.id === l.entryId); return (e && e.category) || "Other"; };
+  const lines = tds.slice()
+    .sort((a, b) => (a.month || "").localeCompare(b.month || "") || (a.vendor || "").localeCompare(b.vendor || ""))
+    .map(l => ({ month: l.month || "", label: l.month ? monthLabel(l.month) : "Undated", vendor: l.vendor || "", pan: l.pan || "", section: l.section || "", category: catOf(l), gross: Number(l.gross || 0), tdsPct: l.tdsPct ?? null, tds: Number(l.tds || 0) }));
+  const ms = [...new Set([...tds.map(l => l.month), ...Object.keys(tdsPay), ...entries.filter(e => e.category === "TDS" && /sandesh/i.test(e.payee || "")).map(mkey)])].filter(Boolean).sort();
+  const months = ms.map(m => {
+    const ml = lines.filter(l => l.month === m), p = tdsPaidInfo(m);
+    return { month: m, label: monthLabel(m), gross: ml.reduce((s, l) => s + l.gross, 0), tds: ml.reduce((s, l) => s + l.tds, 0), paid: p ? p.amount : 0, date: p ? p.date : "" };
+  });
+  return { title: "ADITYA HARMONY APARTMENT OWNERS WELFARE ASSOCIATION", generated: today(), lines, months };
+}
+
+function downloadTdsStatement() {
+  const d = tdsStatementData();
+  if (!d.lines.length && !d.months.length) { setMsg("No TDS lines or payments to download yet.", true); return; }
+  saveBytes(buildTdsXlsx(d), `aditya-harmony-tds-statement-${today()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+
 function monthXlsx(m) {
   const b = bank[m] || {};
   const r = lastRows.find(x => x.m === m);
@@ -1535,6 +1608,7 @@ function bind() {
   });
   const tm = document.getElementById("tdsMonth");
   if (tm) tm.addEventListener("change", () => { tdsMonthSel = tm.value; render(); });
+  document.getElementById("tdsXlsx")?.addEventListener("click", downloadTdsStatement);
   const pf = document.getElementById("payForm");
   if (pf) pf.addEventListener("submit", async ev => {
     ev.preventDefault();
